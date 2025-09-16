@@ -5,10 +5,7 @@ export default class CustomEmojiPlugin extends Plugin {
     private emojiPattern: RegExp;
 
     async onload() {
-        console.log('Loading Custom Emoji Plugin');
-
         await this.loadEmojis();
-        console.log('Loaded emojis:', Array.from(this.emojiMap.keys()));
 
         this.registerMarkdownPostProcessor(this.emojiPostProcessor.bind(this));
 
@@ -38,7 +35,6 @@ export default class CustomEmojiPlugin extends Plugin {
     }
 
     async onunload() {
-        console.log('Unloading Custom Emoji Plugin');
     }
 
     private isCustomEmojiFile(path: string): boolean {
@@ -66,10 +62,9 @@ export default class CustomEmojiPlugin extends Plugin {
 
                     try {
                         const resourcePath = this.app.vault.adapter.getResourcePath(file);
-                        console.log(`Loading emoji: ${emojiName} -> ${resourcePath}`);
                         this.emojiMap.set(emojiName, resourcePath);
                     } catch (error) {
-                        console.error(`Failed to get resource path for ${file}:`, error);
+                        // Skip files that can't be loaded
                     }
                 }
             }
@@ -77,11 +72,10 @@ export default class CustomEmojiPlugin extends Plugin {
             this.updateEmojiPattern();
 
         } catch (error) {
-            console.log('Custom emoji directory not found, creating it...');
             try {
                 await adapter.mkdir(customEmojiPath);
             } catch (mkdirError) {
-                console.error('Failed to create custom emoji directory:', mkdirError);
+                // Directory creation failed
             }
         }
     }
@@ -99,9 +93,6 @@ export default class CustomEmojiPlugin extends Plugin {
     }
 
     private emojiPostProcessor(element: HTMLElement, context: MarkdownPostProcessorContext) {
-        console.log('Post processor called, emoji count:', this.emojiMap.size);
-        console.log('Element text content:', element.textContent);
-        console.log('Emoji pattern:', this.emojiPattern?.source);
         if (this.emojiMap.size === 0) return;
 
         const walker = document.createTreeWalker(
@@ -115,10 +106,8 @@ export default class CustomEmojiPlugin extends Plugin {
         while (node = walker.nextNode()) {
             const textNode = node as Text;
             const text = textNode.textContent || '';
-            console.log('Checking text node:', text);
 
             if (this.emojiPattern.test(text)) {
-                console.log('Pattern matched in text:', text);
                 const replacements = this.createEmojiNodes(text);
                 if (replacements.length > 0) {
                     nodesToReplace.push({ node: textNode, replacements });
@@ -151,7 +140,6 @@ export default class CustomEmojiPlugin extends Plugin {
 
             const emojiName = match[0].slice(1, -1);
             const emojiUrl = this.emojiMap.get(emojiName);
-            console.log(`Found emoji pattern: ${match[0]}, name: ${emojiName}, url: ${emojiUrl}`);
 
             if (emojiUrl) {
                 const img = document.createElement('img');
@@ -163,8 +151,6 @@ export default class CustomEmojiPlugin extends Plugin {
                 img.style.verticalAlign = 'middle';
                 img.style.display = 'inline';
                 img.style.margin = '0 0.1em';
-                img.onerror = () => console.error(`Failed to load emoji image: ${emojiUrl}`);
-                img.onload = () => console.log(`Successfully loaded emoji: ${emojiName}`);
                 nodes.push(img);
             } else {
                 nodes.push(document.createTextNode(match[0]));
