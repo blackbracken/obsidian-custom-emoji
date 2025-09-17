@@ -7,6 +7,13 @@ Obsidianのノートでカスタム絵文字を使用するためのプラグイ
 - エディタ上での自動補完
 - 絵文字の追加に動的に対応
 
+## インストール
+
+ビルド後に `<vault-dir>/.obsidian/plugins/obsidian-custom-emoji` へ下記のファイルを配置して、ObsidianのCommunity Pluginsから有効にする
+
+- `main.js`
+- `manifest.json`
+
 ## 開発環境
 ### セットアップ
 
