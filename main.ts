@@ -1,11 +1,113 @@
-import { Plugin, MarkdownPostProcessorContext, TFile } from 'obsidian';
+import { Plugin, MarkdownPostProcessorContext, TFile, EditorSuggest, Editor, TAbstractFile, EditorPosition, EditorSuggestTriggerInfo, EditorSuggestContext } from 'obsidian';
+
+interface EmojiSuggestion {
+    name: string;
+    url: string;
+    displayText: string;
+}
+
+class EmojiSuggest extends EditorSuggest<EmojiSuggestion> {
+    plugin: CustomEmojiPlugin;
+
+    constructor(plugin: CustomEmojiPlugin) {
+        super(plugin.app);
+        this.plugin = plugin;
+    }
+
+    onTrigger(cursor: EditorPosition, editor: Editor, file: TFile | null): EditorSuggestTriggerInfo | null {
+        const line = editor.getLine(cursor.line);
+        const beforeCursor = line.substring(0, cursor.ch);
+        const afterCursor = line.substring(cursor.ch);
+
+        // 既に完成した絵文字パターンの後ろの : では補完を出さない
+        const completeEmojiPattern = /:([a-zA-Z0-9_]+):$/;
+        if (completeEmojiPattern.test(beforeCursor)) {
+            return null;
+        }
+
+        // カーソルの後に : がある場合も補完を出さない（絵文字を編集中の可能性）
+        if (afterCursor.startsWith(':')) {
+            return null;
+        }
+
+        const match = beforeCursor.match(/:([a-zA-Z0-9_]*)$/);
+        if (match) {
+            return {
+                start: { line: cursor.line, ch: cursor.ch - match[0].length },
+                end: cursor,
+                query: match[1]
+            };
+        }
+
+        return null;
+    }
+
+    getSuggestions(context: EditorSuggestContext): EmojiSuggestion[] {
+        const query = context.query.toLowerCase();
+        const suggestions: EmojiSuggestion[] = [];
+
+        for (const [name, url] of this.plugin.emojiMap.entries()) {
+            if (name.toLowerCase().includes(query)) {
+                suggestions.push({
+                    name,
+                    url,
+                    displayText: `:${name}:`
+                });
+            }
+        }
+
+        return suggestions.slice(0, 10);
+    }
+
+    renderSuggestion(suggestion: EmojiSuggestion, el: HTMLElement): void {
+        const container = el.createDiv({ cls: 'custom-emoji-suggestion' });
+
+        const img = container.createEl('img', {
+            cls: 'custom-emoji-preview',
+            attr: {
+                src: suggestion.url,
+                alt: suggestion.displayText
+            }
+        });
+        img.style.height = '20px';
+        img.style.width = '20px';
+        img.style.marginRight = '8px';
+        img.style.verticalAlign = 'middle';
+
+        container.createSpan({
+            text: suggestion.displayText,
+            cls: 'custom-emoji-text'
+        });
+    }
+
+    selectSuggestion(suggestion: EmojiSuggestion, evt: MouseEvent | KeyboardEvent): void {
+        const activeEditor = this.context?.editor;
+        if (!activeEditor) return;
+
+        const start = this.context?.start;
+        const end = this.context?.end;
+        if (!start || !end) return;
+
+        activeEditor.replaceRange(suggestion.displayText, start, end);
+
+        const newCursor = {
+            line: start.line,
+            ch: start.ch + suggestion.displayText.length
+        };
+        activeEditor.setCursor(newCursor);
+    }
+}
 
 export default class CustomEmojiPlugin extends Plugin {
-    private emojiMap: Map<string, string> = new Map();
+    public emojiMap: Map<string, string> = new Map();
     private emojiPattern: RegExp;
+    private emojiSuggest: EmojiSuggest;
 
     async onload() {
         await this.loadEmojis();
+
+        this.emojiSuggest = new EmojiSuggest(this);
+        this.registerEditorSuggest(this.emojiSuggest);
 
         this.registerMarkdownPostProcessor(this.emojiPostProcessor.bind(this));
 
@@ -38,14 +140,14 @@ export default class CustomEmojiPlugin extends Plugin {
     }
 
     private isCustomEmojiFile(path: string): boolean {
-        return path.startsWith('.obsidian/custom-emoji/') &&
+        return path.startsWith('custom-emoji/') &&
                (path.endsWith('.jpg') || path.endsWith('.png') || path.endsWith('.webp'));
     }
 
     private async loadEmojis() {
         this.emojiMap.clear();
 
-        const customEmojiPath = '.obsidian/custom-emoji';
+        const customEmojiPath = 'custom-emoji';
 
         const adapter = this.app.vault.adapter;
 
